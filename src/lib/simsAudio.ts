@@ -318,15 +318,24 @@ class SimsAudioEngine {
     this.musicGain = musicGain;
     this.sfxGain = sfxGain;
     this.noiseBuffer = buffer;
+
+    // Automatically start the loop the exact millisecond the browser unlocks audio
+    ctx.onstatechange = () => {
+      if (ctx.state === 'running' && !this.isPausedByUser && !this.isTabHidden) {
+        this.startLoop();
+        this.setState('playing');
+      }
+    };
+
     return ctx;
   }
 
   /**
-   * Attempt to start playback immediately on page load.
-   * If browser autoplay policy keeps the context suspended, state stays 'awaiting-gesture'
-   * until the first user tap/click unlocks audio.
+   * Attempt to start playback immediately on page load without blocking.
+   * If the browser permits autoplay, playback begins immediately; otherwise
+   * ctx.onstatechange + unlockOnGesture starts it on the very first touch/click/key.
    */
-  public async tryAutoStart(): Promise<void> {
+  public tryAutoStart(): void {
     if (this.isPausedByUser) {
       this.setState('paused');
       return;
@@ -335,47 +344,62 @@ class SimsAudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    try {
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
+    if (ctx.state === 'running') {
+      if (!this.isTabHidden) {
+        this.startLoop();
+        this.setState('playing');
       }
-    } catch {
-      // Autoplay blocked until first gesture
+      return;
     }
 
-    if (ctx.state === 'running' && !this.isPausedByUser && !this.isTabHidden) {
-      this.startLoop();
-      this.setState('playing');
-    } else if (!this.isPausedByUser) {
+    // Fire non-blocking resume attempt (resolves immediately when browser allows autoplay)
+    try {
+      void ctx.resume().then(() => {
+        if (ctx.state === 'running' && !this.isPausedByUser && !this.isTabHidden) {
+          this.startLoop();
+          this.setState('playing');
+        }
+      }).catch(() => {
+        // Browser requires a user gesture to unlock audio
+      });
+    } catch {
+      // Ignore autoplay restriction errors
+    }
+
+    if (!this.isPausedByUser) {
       this.setState('awaiting-gesture');
     }
   }
 
   /**
-   * Called on the very first user gesture anywhere on the page.
-   * Immediately unlocks browser audio and starts the background music if not paused.
+   * Synchronously invoked inside early user gesture handlers (pointerdown, touchstart, keydown, click).
+   * Unlocks the AudioContext immediately on the same frame and starts the background soundtrack.
    */
-  public async unlockOnGesture(): Promise<boolean> {
-    if (this.isPausedByUser) return false;
+  public unlockOnGesture(): void {
+    if (this.isPausedByUser) return;
     const ctx = this.ensureContext();
-    if (!ctx) return false;
-
-    try {
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-    } catch {
-      return false;
-    }
+    if (!ctx) return;
 
     if (ctx.state === 'running') {
       if (!this.isTabHidden) {
         this.startLoop();
       }
       this.setState('playing');
-      return true;
+      return;
     }
-    return false;
+
+    try {
+      void ctx.resume().then(() => {
+        if (ctx.state === 'running' && !this.isPausedByUser && !this.isTabHidden) {
+          this.startLoop();
+          this.setState('playing');
+        }
+      }).catch(() => {
+        // Ignore if gesture wasn't considered activation by browser
+      });
+    } catch {
+      // Ignore
+    }
   }
 
   public async togglePause(): Promise<void> {
