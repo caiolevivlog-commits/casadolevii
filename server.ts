@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchBatchMeliPrices, fetchSafeMeliPreview } from './src/lib/meliPriceCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -405,115 +406,10 @@ async function fetchAutomaticInstagramPosts(requestedUsername?: string): Promise
   };
 }
 
-const ALLOWED_MELI_HOSTS = new Set([
-  'meli.la',
-  'mercadolivre.com.br',
-  'www.mercadolivre.com.br',
-  'produto.mercadolivre.com.br',
-  'lista.mercadolivre.com.br',
-]);
-
-function isAllowedMeliUrl(raw: string): URL | null {
-  try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== 'https:') return null;
-    if (!ALLOWED_MELI_HOSTS.has(parsed.hostname.toLowerCase())) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function decodeHtmlEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}
-
-async function fetchSafeMeliPreview(rawUrl: string): Promise<{
-  ok: boolean;
-  title?: string;
-  price?: number | null;
-  imageUrl?: string;
-  error?: string;
-}> {
-  let current = isAllowedMeliUrl(rawUrl);
-  if (!current) {
-    return { ok: false, error: 'Informe um link https:// válido do Mercado Livre ou meli.la.' };
-  }
-
-  try {
-    let response: Response | null = null;
-    for (let hop = 0; hop < 4; hop += 1) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 7000);
-      response = await fetch(current.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          'Accept-Language': 'pt-BR,pt;q=0.9',
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (response.status >= 300 && response.status < 400) {
-        const nextLoc = response.headers.get('location');
-        if (!nextLoc) break;
-        const resolved = new URL(nextLoc, current);
-        const validated = isAllowedMeliUrl(resolved.toString());
-        if (!validated) {
-          return { ok: false, error: 'Redirecionamento fora dos domínios oficiais do Mercado Livre.' };
-        }
-        current = validated;
-        continue;
-      }
-      break;
-    }
-
-    if (!response || !response.ok) {
-      return { ok: false, error: 'Não foi possível carregar o anúncio no Mercado Livre.' };
-    }
-
-    const html = await response.text();
-    const ogTitleRaw =
-      html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/i)?.[1] || '';
-    const ogImg =
-      html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1] || '';
-    const ogTitle = decodeHtmlEntities(ogTitleRaw).trim();
-
-    if (!ogTitle || ogTitle.toLowerCase().includes('minhas listas de recomenda')) {
-      return {
-        ok: false,
-        error: 'Anúncio pausado ou indisponível no Mercado Livre no momento.',
-      };
-    }
-
-    const priceMatch = ogTitle.match(/-\s*R\$\s*([\d.]+(?:,\d{1,2})?)\s*$/);
-    let price: number | null = null;
-    let title = ogTitle;
-    if (priceMatch) {
-      price = Number(priceMatch[1].replace(/\./g, '').replace(',', '.'));
-      title = ogTitle.slice(0, priceMatch.index).trim();
-    }
-
-    const safeImg = isSafeHttpsUrl(ogImg) && !ogImg.includes('{sanitized_title}') ? ogImg : '';
-    return { ok: true, title: title.slice(0, 140), price, imageUrl: safeImg };
-  } catch {
-    return { ok: false, error: 'Tempo esgotado ao consultar o anúncio do Mercado Livre.' };
-  }
-}
-
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'casa-do-levi', timestamp: new Date().toISOString() });
@@ -529,6 +425,13 @@ async function startServer() {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
     const result = await fetchSafeMeliPreview(rawUrl);
     res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/meli-prices', async (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const body = req.body as { items?: unknown } | undefined;
+    const result = await fetchBatchMeliPrices(body?.items);
+    res.json(result);
   });
 
   if (!IS_PROD) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
@@ -59,6 +59,25 @@ function CasaDoLeviApp() {
   const [reservingProduct, setReservingProduct] = useState<Product | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [livePrices, setLivePrices] = useState<Record<string, number>>(() => {
+    try {
+      const raw = window.sessionStorage.getItem('casadolevi_live_meli_prices_v1');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as { savedAt?: number; prices?: Record<string, number> };
+      if (
+        typeof parsed.savedAt === 'number' &&
+        Date.now() - parsed.savedAt < 10 * 60 * 1000 &&
+        parsed.prices &&
+        typeof parsed.prices === 'object'
+      ) {
+        return parsed.prices;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return {};
+  });
+  const lastPriceSyncRef = useRef<number>(0);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -133,7 +152,7 @@ function CasaDoLeviApp() {
 
   // Always reflect the latest official catalog (additions, removals, and received items)
   // while preserving live Firestore reservations, giver names, and custom admin-created products.
-  const displayProducts = useMemo(() => {
+  const baseProducts = useMemo(() => {
     const officialItems = buildOfficialCatalogProducts();
     const officialIdSet = new Set(officialItems.map((item) => item.id));
     const merged: Product[] = [];
@@ -162,13 +181,109 @@ function CasaDoLeviApp() {
       merged.push(live);
     }
 
-    return merged.sort((a, b) => {
-      const pa = a.estimatedPrice ?? Number.MAX_SAFE_INTEGER;
-      const pb = b.estimatedPrice ?? Number.MAX_SAFE_INTEGER;
-      if (pa !== pb) return pa - pb;
-      return a.name.localeCompare(b.name, 'pt-BR');
-    });
+    return merged;
   }, [firestoreById, firestoreProducts]);
+
+  // Stable signature of product IDs + Mercado Livre links to trigger automatic live price sync
+  const meliPriceTargets = useMemo(
+    () =>
+      baseProducts
+        .filter((p) => typeof p.mercadoLivreUrl === 'string' && p.mercadoLivreUrl.startsWith('https://'))
+        .map((p) => ({ id: p.id, url: p.mercadoLivreUrl })),
+    [baseProducts]
+  );
+
+  const meliTargetsSignature = useMemo(
+    () => meliPriceTargets.map((t) => `${t.id}:${t.url}`).join('|'),
+    [meliPriceTargets]
+  );
+
+  // Automatically fetch live prices from Mercado Livre on load, every 15 min, and when returning to the tab
+  useEffect(() => {
+    if (route !== 'home' || meliPriceTargets.length === 0) return;
+
+    let active = true;
+    const syncLivePrices = async () => {
+      try {
+        const res = await fetch('/api/meli-prices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: meliPriceTargets }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { prices?: Record<string, number> };
+        if (!active || !data.prices || typeof data.prices !== 'object') return;
+
+        lastPriceSyncRef.current = Date.now();
+        setLivePrices((prev) => {
+          const next: Record<string, number> = { ...prev };
+          let changed = false;
+          for (const [id, price] of Object.entries(data.prices || {})) {
+            if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+              if (next[id] !== price) {
+                next[id] = price;
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            try {
+              window.sessionStorage.setItem(
+                'casadolevi_live_meli_prices_v1',
+                JSON.stringify({ savedAt: Date.now(), prices: next })
+              );
+            } catch {
+              // Ignore storage errors
+            }
+            return next;
+          }
+          return prev;
+        });
+      } catch {
+        // Keep stored estimated prices seamlessly if live fetch fails
+      }
+    };
+
+    void syncLivePrices();
+
+    const intervalId = window.setInterval(() => {
+      void syncLivePrices();
+    }, 15 * 60 * 1000);
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastPriceSyncRef.current >= 10 * 60 * 1000
+      ) {
+        void syncLivePrices();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [route, meliTargetsSignature]);
+
+  // Apply live Mercado Livre prices dynamically and sort from lowest to highest price
+  const displayProducts = useMemo(() => {
+    return baseProducts
+      .map((item) => {
+        const livePrice = livePrices[item.id];
+        if (typeof livePrice === 'number' && Number.isFinite(livePrice) && livePrice > 0) {
+          return { ...item, estimatedPrice: livePrice };
+        }
+        return item;
+      })
+      .sort((a, b) => {
+        const pa = a.estimatedPrice ?? Number.MAX_SAFE_INTEGER;
+        const pb = b.estimatedPrice ?? Number.MAX_SAFE_INTEGER;
+        if (pa !== pb) return pa - pb;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      });
+  }, [baseProducts, livePrices]);
 
   const displayCategories = useMemo(() => {
     if (firestoreCategories.length > 0) return firestoreCategories;

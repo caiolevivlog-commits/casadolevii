@@ -313,18 +313,18 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
         {/* Loading skeleton */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {[1, 2, 3, 4, 5, 6].map((n) => (
               <div
                 key={n}
-                className="bg-[#FFFDF8] rounded-2xl border border-[#171923]/10 overflow-hidden animate-pulse"
+                className="bg-[#FFFDF8] rounded-xl sm:rounded-2xl border border-[#171923]/10 overflow-hidden animate-pulse"
               >
-                <div className="aspect-[4/3] bg-[#F5E9D5]" />
-                <div className="p-5 space-y-3">
-                  <div className="h-3 w-24 bg-[#F5E9D5] rounded" />
-                  <div className="h-5 w-3/4 bg-[#F5E9D5] rounded" />
-                  <div className="h-4 w-1/2 bg-[#F5E9D5] rounded" />
-                  <div className="h-10 w-full bg-[#F5E9D5] rounded-xl mt-4" />
+                <div className="aspect-square sm:aspect-[4/3] bg-[#F5E9D5]" />
+                <div className="p-3 sm:p-5 space-y-2.5 sm:space-y-3">
+                  <div className="h-3 w-20 sm:w-24 bg-[#F5E9D5] rounded" />
+                  <div className="h-4 sm:h-5 w-3/4 bg-[#F5E9D5] rounded" />
+                  <div className="h-3.5 sm:h-4 w-1/2 bg-[#F5E9D5] rounded" />
+                  <div className="h-9 sm:h-10 w-full bg-[#F5E9D5] rounded-xl mt-3 sm:mt-4" />
                 </div>
               </div>
             ))}
@@ -352,7 +352,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}
