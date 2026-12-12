@@ -1,0 +1,441 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Global Safety Net: Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'caiolevivlog@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    function isValidOptionalPrice(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is number && data[field] >= 0 && data[field] <= 1000000);
+    }
+
+    function isSafeImageUrl(url) {
+      return url is string && url.size() <= 350000 && (
+        url == '' ||
+        url.matches('^https://.*') ||
+        url.matches('^/assets/.*') ||
+        url.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+      );
+    }
+
+    function isSafeExternalUrl(url) {
+      return url is string && url.size() <= 2000 && (
+        url == '' ||
+        url.matches('^https://.*')
+      );
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Pillar 2: Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'brand', 'model', 'color', 'specs', 'description',
+          'imageUrl', 'categoryId', 'mercadoLivreUrl', 'status',
+          'displayOrder', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'brand', 'model', 'color', 'specs', 'description',
+          'imageUrl', 'categoryId', 'estimatedPrice', 'mercadoLivreUrl', 'status',
+          'displayOrder', 'isDemo', 'activeReservationId', 'reservedUntil',
+          'receivedAt', 'publicGiverName', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.brand is string && data.brand.size() <= 100
+        && data.model is string && data.model.size() <= 120
+        && data.color is string && data.color.size() <= 60
+        && data.specs is string && data.specs.size() <= 1200
+        && data.description is string && data.description.size() <= 1500
+        && isSafeImageUrl(data.imageUrl)
+        && isValidId(data.categoryId)
+        && isValidOptionalPrice(data, 'estimatedPrice')
+        && isSafeExternalUrl(data.mercadoLivreUrl)
+        && data.status in ['available', 'reserved', 'received', 'archived']
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 100000
+        && data.isDemo is bool
+        && isValidOptionalString(data, 'activeReservationId', 128)
+        && isValidOptionalTimestamp(data, 'reservedUntil')
+        && isValidOptionalTimestamp(data, 'receivedAt')
+        && isValidOptionalString(data, 'publicGiverName', 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'displayOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'displayOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.description is string && data.description.size() <= 240
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'reserverName', 'reserverWhatsapp',
+          'confirmedIntent', 'status', 'cancelSecret', 'submittedCancelSecret',
+          'durationHours', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'reserverName', 'reserverWhatsapp',
+          'confirmedIntent', 'status', 'cancelSecret', 'submittedCancelSecret',
+          'durationHours', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && data.reserverName is string && data.reserverName.size() >= 2 && data.reserverName.size() <= 100
+        && data.reserverWhatsapp is string && data.reserverWhatsapp.size() >= 8 && data.reserverWhatsapp.size() <= 30
+        && data.confirmedIntent == true
+        && data.status in ['active', 'expired', 'cancelled', 'confirmed']
+        && data.cancelSecret is string && data.cancelSecret.size() >= 16 && data.cancelSecret.size() <= 64
+        && data.submittedCancelSecret is string && data.submittedCancelSecret.size() <= 64
+        && data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 168
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceivedGift(data) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'giverName', 'showGiverName',
+          'notes', 'receivedAt', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'giverName', 'showGiverName',
+          'notes', 'receivedAt', 'recordedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && data.giverName is string && data.giverName.size() >= 1 && data.giverName.size() <= 120
+        && data.showGiverName is bool
+        && data.notes is string && data.notes.size() <= 1000
+        && data.receivedAt is timestamp
+        && data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgressMessages(m) {
+      return m is map
+        && m.keys().hasAll(['p0', 'p25', 'p50', 'p75', 'p100'])
+        && m.keys().hasOnly(['p0', 'p25', 'p50', 'p75', 'p100'])
+        && m.p0 is string && m.p0.size() <= 200
+        && m.p25 is string && m.p25.size() <= 200
+        && m.p50 is string && m.p50.size() <= 200
+        && m.p75 is string && m.p75.size() <= 200
+        && m.p100 is string && m.p100.size() <= 200;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'heroTitle', 'heroSubtitle', 'heroSlogan', 'heroCtaLabel',
+          'bannerTitle', 'bannerSubtitle', 'whatsappNumber', 'pixWhatsappMessage',
+          'reservationHours', 'instagramHandle', 'instagramUrl',
+          'manualInstagramPosts', 'progressMessages', 'customLogoUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'heroTitle', 'heroSubtitle', 'heroSlogan', 'heroCtaLabel',
+          'bannerTitle', 'bannerSubtitle', 'whatsappNumber', 'pixWhatsappMessage',
+          'reservationHours', 'instagramHandle', 'instagramUrl',
+          'manualInstagramPosts', 'progressMessages', 'customLogoUrl', 'updatedAt'
+        ])
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 180
+        && data.heroSubtitle is string && data.heroSubtitle.size() >= 1 && data.heroSubtitle.size() <= 400
+        && data.heroSlogan is string && data.heroSlogan.size() >= 1 && data.heroSlogan.size() <= 160
+        && data.heroCtaLabel is string && data.heroCtaLabel.size() >= 1 && data.heroCtaLabel.size() <= 80
+        && data.bannerTitle is string && data.bannerTitle.size() >= 1 && data.bannerTitle.size() <= 160
+        && data.bannerSubtitle is string && data.bannerSubtitle.size() >= 1 && data.bannerSubtitle.size() <= 300
+        && data.whatsappNumber is string && data.whatsappNumber.matches('^[0-9]{10,20}$')
+        && data.pixWhatsappMessage is string && data.pixWhatsappMessage.size() >= 1 && data.pixWhatsappMessage.size() <= 240
+        && data.reservationHours is number && data.reservationHours >= 1 && data.reservationHours <= 168
+        && data.instagramHandle is string && data.instagramHandle.size() >= 1 && data.instagramHandle.size() <= 60
+        && isSafeExternalUrl(data.instagramUrl) && data.instagramUrl.size() >= 8
+        && data.manualInstagramPosts is list && data.manualInstagramPosts.size() <= 3
+        && (data.manualInstagramPosts.size() == 0 || data.manualInstagramPosts[0] is map)
+        && isValidProgressMessages(data.progressMessages)
+        && isSafeImageUrl(data.customLogoUrl)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'addedByUid', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'createdAt'])
+        && data.keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 40
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 150
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION: products
+    // =========================================================================
+    match /products/{productId} {
+      // Public can only read non-archived products; admins read all
+      allow get: if isValidId(productId) && (
+        resource.data.status in ['available', 'reserved', 'received'] || isAdmin()
+      );
+      allow list: if resource.data.status in ['available', 'reserved', 'received'] || isAdmin();
+
+      // Only verified admins create or delete products
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId));
+
+      allow delete: if isValidId(productId) && isAdmin();
+
+      // Action-Based Update with Validation Blueprint + Atomic Reservation Lock
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin full edit / confirm / revert
+          isAdmin() ||
+          // Tier 2 Action A: Visitor atomic temporary reservation on available or expired item
+          (
+            (existing().status == 'available' || (existing().status == 'reserved' && existing().reservedUntil != null && existing().reservedUntil <= request.time))
+            && incoming().status == 'reserved'
+            && incoming().activeReservationId is string
+            && isValidId(incoming().activeReservationId)
+            && incoming().reservedUntil is timestamp
+            && incoming().reservedUntil > request.time
+            && incoming().reservedUntil <= request.time + duration.value(169, 'h')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeReservationId', 'reservedUntil', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/reservations/$(incoming().activeReservationId))
+          ) ||
+          // Tier 2 Action B: Visitor early cancellation atomically synced with reservation cancel
+          (
+            existing().status == 'reserved'
+            && existing().activeReservationId is string
+            && incoming().status == 'available'
+            && incoming().activeReservationId == null
+            && incoming().reservedUntil == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeReservationId', 'reservedUntil', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/reservations/$(existing().activeReservationId)).data.status == 'cancelled'
+          ) ||
+          // Tier 2 Action C: Automatic release of expired reservation
+          (
+            existing().status == 'reserved'
+            && existing().reservedUntil != null
+            && existing().reservedUntil <= request.time
+            && incoming().status == 'available'
+            && incoming().activeReservationId == null
+            && incoming().reservedUntil == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeReservationId', 'reservedUntil', 'updatedAt'])
+          )
+        );
+    }
+
+    // =========================================================================
+    // COLLECTION: categories
+    // =========================================================================
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (resource.data.active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // =========================================================================
+    // COLLECTION: reservations (STRICT PII ISOLATION)
+    // =========================================================================
+    match /reservations/{reservationId} {
+      // PII Protection: ONLY verified admins can read reservations (contains WhatsApp phone)
+      allow get: if isValidId(reservationId) && isAdmin();
+      allow list: if isAdmin();
+
+      // Visitors or admins can create a reservation atomically linked to a product
+      allow create: if isValidId(reservationId)
+        && isValidReservation(incoming())
+        && incoming().status == 'active'
+        && incoming().submittedCancelSecret == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(169, 'h')
+        && exists(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.status == 'reserved'
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.activeReservationId == reservationId;
+
+      // Update: Admin management OR visitor early cancel with secret proof
+      allow update: if isValidId(reservationId)
+        && isValidReservation(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().productId == existing().productId
+        && incoming().cancelSecret == existing().cancelSecret
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'active'
+            && existing().submittedCancelSecret == ''
+            && incoming().status == 'cancelled'
+            && incoming().submittedCancelSecret == existing().cancelSecret
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'submittedCancelSecret', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/products/$(existing().productId)).data.status == 'available'
+          )
+        );
+
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // =========================================================================
+    // COLLECTION: receivedGifts (ADMIN-ONLY PRIVATE GIFT LEDGER)
+    // =========================================================================
+    match /receivedGifts/{giftId} {
+      allow get: if isValidId(giftId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(giftId)
+        && isAdmin()
+        && isValidReceivedGift(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/products/$(incoming().productId));
+
+      allow update: if isValidId(giftId)
+        && isValidReceivedGift(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().productId == existing().productId
+        && incoming().recordedByUid == existing().recordedByUid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if isValidId(giftId) && isAdmin();
+    }
+
+    // =========================================================================
+    // COLLECTION: settings
+    // =========================================================================
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'site' || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId)
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // COLLECTION: admins
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+
+      allow create: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // =========================================================================
+    // COLLECTION: auditLogs
+    // =========================================================================
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // COLLECTION: test (Connection check doc)
+    // =========================================================================
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-levi-yellow: #FFBF27;
+  --color-levi-orange: #F46B35;
+  --color-levi-cream: #F5E9D5;
+  --color-levi-paper: #FAF3E6;
+  --color-levi-surface: #FFFDF8;
+  --color-levi-teal: #276C79;
+  --color-levi-ink: #171923;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: var(--color-levi-ink);
+    background-color: var(--color-levi-cream);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #276C79;
+  }
+
+  :focus-visible {
+    outline: 2px solid #276C79;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle vintage paper speckle inspired by the official Casa do Levi artwork */
+.bg-levi-vintage {
+  background-color: #F5E9D5;
+  background-image:
+    radial-gradient(rgba(23, 25, 35, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(244, 107, 53, 0.045) 1px, transparent 0);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+/* Moderate construction caution stripe used sparingly as brand accent */
+.levi-caution-strip {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #FFBF27,
+    #FFBF27 12px,
+    #171923 12px,
+    #171923 24px
+  );
+}
+
+/* Expressive headline shadow echoing the official Vlog Casa do Levi poster */
+.levi-display-shadow {
+  text-shadow: 0 3px 0 rgba(23, 25, 35, 0.14);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes levi-eq-bounce {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
+}
+
+.levi-eq-bar-1 {
+  height: 8px;
+  animation: levi-eq-bounce 0.72s ease-in-out infinite;
+}
+
+.levi-eq-bar-2 {
+  height: 14px;
+  animation: levi-eq-bounce 0.54s ease-in-out 0.16s infinite;
+}
+
+.levi-eq-bar-3 {
+  height: 6px;
+  animation: levi-eq-bounce 0.84s ease-in-out 0.3s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

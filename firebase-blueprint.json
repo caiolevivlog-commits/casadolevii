@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Item da lista de presentes da Casa do Levi",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "model": { "type": "string", "maxLength": 120 },
+        "color": { "type": "string", "maxLength": 60 },
+        "specs": { "type": "string", "maxLength": 1200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "estimatedPrice": { "type": "number" },
+        "mercadoLivreUrl": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["available", "reserved", "received", "archived"] },
+        "displayOrder": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "activeReservationId": { "type": "string", "maxLength": 128 },
+        "reservedUntil": { "type": "string", "format": "date-time" },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "publicGiverName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "brand", "model", "color", "specs", "description", "imageUrl", "categoryId", "mercadoLivreUrl", "status", "displayOrder", "isDemo", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Categoria do catálogo de presentes",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "displayOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "description", "displayOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Reserva temporária de presente com isolamento de PII (leitura restrita a administradores)",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "reserverName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "reserverWhatsapp": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "confirmedIntent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "expired", "cancelled", "confirmed"] },
+        "cancelSecret": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "submittedCancelSecret": { "type": "string", "maxLength": 64 },
+        "durationHours": { "type": "number" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "reserverName", "reserverWhatsapp", "confirmedIntent", "status", "cancelSecret", "submittedCancelSecret", "durationHours", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "ReceivedGift": {
+      "title": "ReceivedGift",
+      "description": "Registro administrativo de presente recebido com controle de privacidade do presenteador",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "giverName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "showGiverName": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "giverName", "showGiverName", "notes", "receivedAt", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Configurações públicas do site editáveis pelo administrador",
+      "type": "object",
+      "properties": {
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "heroSubtitle": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "heroSlogan": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "heroCtaLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bannerTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bannerSubtitle": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "whatsappNumber": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^[0-9]{10,20}$" },
+        "pixWhatsappMessage": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "reservationHours": { "type": "number" },
+        "instagramHandle": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "instagramUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "manualInstagramPosts": { "type": "array" },
+        "progressMessages": { "type": "object" },
+        "customLogoUrl": { "type": "string", "maxLength": 350000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heroTitle", "heroSubtitle", "heroSlogan", "heroCtaLabel", "bannerTitle", "bannerSubtitle", "whatsappNumber", "pixWhatsappMessage", "reservationHours", "instagramHandle", "instagramUrl", "manualInstagramPosts", "progressMessages", "customLogoUrl", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Usuário autorizado a acessar o painel administrativo",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "addedByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Histórico imutável de ações administrativas",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "actorUid", "actorEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo de presentes da Casa do Levi"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Categorias dos presentes"
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Reservas temporárias (PII protegida: leitura exclusiva de administradores)"
+    },
+    "/receivedGifts/{giftId}": {
+      "schema": { "$ref": "#/entities/ReceivedGift" },
+      "description": "Histórico administrativo de presentes recebidos"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Configurações gerais do site (documento /settings/site)"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Lista de administradores autorizados"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Histórico de alterações administrativas"
+    }
+  }
+}
