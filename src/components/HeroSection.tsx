@@ -65,10 +65,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ settings }) => {
 
           {/* Right column: Official Casa do Levi Brand Visuals (Transition Board) */}
           <div className="lg:col-span-5">
-            <div className="relative grid grid-cols-2 gap-4 items-stretch">
+            <div className="relative grid grid-cols-2 gap-3 sm:gap-4 items-stretch">
               {/* Card 1: Construindo um Sonho */}
-              <div className="bg-[#FFFDF8] p-2.5 rounded-2xl border border-[#171923]/15 shadow-sm -rotate-1 hover:rotate-0 transition-transform duration-200">
-                <div className="aspect-[9/14] rounded-xl overflow-hidden bg-[#F5E9D5]">
+              <div className="bg-[#FFFDF8] p-2 sm:p-2.5 rounded-2xl border border-[#171923]/15 shadow-sm -rotate-1 hover:rotate-0 transition-transform duration-200">
+                <div className="aspect-square sm:aspect-[9/14] rounded-xl overflow-hidden bg-[#F5E9D5]">
                   <img
                     src={BRAND_ASSETS.houseFacade}
                     alt="Fachada da Casa do Levi — Construindo um Sonho"
@@ -76,7 +76,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ settings }) => {
                     className="w-full h-full object-cover object-center"
                   />
                 </div>
-                <p className="mt-2.5 text-center text-xs font-semibold text-[#171923]/75">
+                <p className="mt-2 sm:mt-2.5 text-center text-xs font-semibold text-[#171923]/75">
                   Construindo um Sonho
                 </p>
               </div>
@@ -87,17 +87,17 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ settings }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Abrir perfil ${instagramHandle} no Instagram — Diário de uma Obra`}
-                className="group block bg-[#FFFDF8] p-2.5 rounded-2xl border border-[#171923]/15 shadow-sm rotate-1 translate-y-4 hover:rotate-0 hover:border-[#F46B35]/50 hover:shadow-md transition-all duration-200 cursor-pointer"
+                className="group block bg-[#FFFDF8] p-2 sm:p-2.5 rounded-2xl border border-[#171923]/15 shadow-sm rotate-1 translate-y-2 sm:translate-y-4 hover:rotate-0 hover:border-[#F46B35]/50 hover:shadow-md transition-all duration-200 cursor-pointer"
               >
-                <div className="aspect-[9/14] rounded-xl overflow-hidden bg-[#F5E9D5]">
+                <div className="aspect-square sm:aspect-[9/14] rounded-xl overflow-hidden bg-[#F5E9D5]">
                   <img
                     src={BRAND_ASSETS.posterObra}
                     alt="Identidade oficial Vlog Casa do Levi — Diário de uma Obra"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                    className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-200"
                   />
                 </div>
-                <p className="mt-2.5 text-center text-xs font-semibold text-[#171923]/75 group-hover:text-[#F46B35] transition-colors">
+                <p className="mt-2 sm:mt-2.5 text-center text-xs font-semibold text-[#171923]/75 group-hover:text-[#F46B35] transition-colors">
                   Diário de uma Obra
                 </p>
               </a>

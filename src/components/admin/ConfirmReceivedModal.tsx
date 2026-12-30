@@ -23,14 +23,14 @@ export const ConfirmReceivedModal: React.FC<ConfirmReceivedModalProps> = ({
   onConfirmed,
 }) => {
   const [giverName, setGiverName] = useState(defaultGiverName);
-  const [showGiverName, setShowGiverName] = useState(false);
+  const [showGiverName, setShowGiverName] = useState(true);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setGiverName(defaultGiverName);
-    setShowGiverName(false);
+    setShowGiverName(true);
     setNotes('');
     setErrorMsg(null);
   }, [product?.id, defaultGiverName]);

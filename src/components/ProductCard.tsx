@@ -97,11 +97,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Measured scrim celebration strip ONLY when item is already received */}
         {isReceived && (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#171923]/85 via-[#171923]/55 to-transparent px-2.5 py-2 sm:px-4 sm:py-3 flex items-center gap-1.5 sm:gap-2 text-[#FFFDF8]">
-            <PartyPopper className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFBF27] shrink-0" />
-            <span className="font-display font-bold text-xs sm:text-sm tracking-wide">
-              JÁ GANHEI! 🎉
-            </span>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#171923]/90 via-[#171923]/65 to-transparent px-2.5 py-2 sm:px-4 sm:py-3 text-[#FFFDF8]">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <PartyPopper className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFBF27] shrink-0" />
+              <span className="font-display font-bold text-xs sm:text-sm tracking-wide">
+                JÁ GANHEI! 🎉
+              </span>
+            </div>
+            {product.publicGiverName && (
+              <p className="mt-0.5 text-[10px] sm:text-xs font-semibold text-[#FFBF27] truncate">
+                De: {product.publicGiverName}
+              </p>
+            )}
           </div>
         )}
       </button>
@@ -189,11 +196,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Received message if received */}
         {isReceived && (
-          <p className="mt-2.5 sm:mt-3 text-[11px] sm:text-xs text-[#171923]/80 bg-[#F5E9D5]/70 rounded-lg sm:rounded-xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 leading-relaxed">
-            {product.publicGiverName
-              ? `Presente recebido! Obrigado, ${product.publicGiverName}! 💙`
-              : 'Esse presente já chegou para a Casa do Levi! Muito obrigado! 💙'}
-          </p>
+          <div className="mt-2.5 sm:mt-3 rounded-lg sm:rounded-xl bg-[#276C79]/10 border border-[#276C79]/20 px-2.5 py-2 sm:px-3.5 sm:py-2.5 leading-snug">
+            {product.publicGiverName ? (
+              <>
+                <p className="text-[10px] sm:text-[11px] font-semibold text-[#276C79]">
+                  Presenteado por
+                </p>
+                <p className="font-display font-extrabold text-xs sm:text-sm text-[#171923] mt-0.5 break-words">
+                  {product.publicGiverName} 💙
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] sm:text-xs text-[#171923]/80 leading-relaxed">
+                Esse presente já chegou para a Casa do Levi! Muito obrigado! 💙
+              </p>
+            )}
+          </div>
         )}
 
         {/* Actions */}

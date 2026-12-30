@@ -225,11 +225,20 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <p className="font-display text-lg font-extrabold text-[#276C79]">
                   {product.name} — JÁ GANHEI! 💙
                 </p>
-                <p className="text-sm text-[#171923]/80">
-                  {product.publicGiverName
-                    ? `Esse presente já chegou para a Casa do Levi! Obrigado, ${product.publicGiverName}!`
-                    : 'Esse presente já chegou para a Casa do Levi! Muito obrigado pelo carinho!'}
-                </p>
+                {product.publicGiverName ? (
+                  <>
+                    <p className="text-sm font-bold text-[#171923]">
+                      Presenteado por {product.publicGiverName} 🎉
+                    </p>
+                    <p className="text-xs sm:text-sm text-[#171923]/80">
+                      Esse presente já chegou para a Casa do Levi! Muito obrigado, {product.publicGiverName}!
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-[#171923]/80">
+                    Esse presente já chegou para a Casa do Levi! Muito obrigado pelo carinho!
+                  </p>
+                )}
               </div>
             ) : isReserved ? (
               <div className="rounded-2xl bg-[#F46B35]/10 border border-[#F46B35]/25 p-5 space-y-3">

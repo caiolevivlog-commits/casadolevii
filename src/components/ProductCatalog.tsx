@@ -51,17 +51,14 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     return map;
   }, [localReceipts]);
 
-  const { receivedCount, activeCatalogCount } = useMemo(() => {
+  const receivedCount = useMemo(() => {
     let received = 0;
     for (const item of products) {
       if (getEffectiveProductStatus(item, nowMs) === 'received') {
         received += 1;
       }
     }
-    return {
-      receivedCount: received,
-      activeCatalogCount: products.length - received,
-    };
+    return received;
   }, [products, nowMs]);
 
   const isViewingReceivedCategory = selectedCategory === RECEIVED_CATEGORY_ID;
@@ -93,9 +90,6 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
       if (isViewingReceivedCategory) {
         if (effStatus !== 'received') return false;
       } else {
-        // Keep received items exclusively inside the "Já ganhei!" category
-        if (effStatus === 'received') return false;
-
         if (selectedCategory !== 'all' && item.categoryId !== selectedCategory) {
           return false;
         }
@@ -113,6 +107,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           item.color,
           item.specs,
           item.description,
+          item.publicGiverName || '',
           categoryMap.get(item.categoryId) || '',
         ]
           .join(' ')
@@ -123,7 +118,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
       return true;
     });
 
-    return [...list].sort((a, b) => {
+    const compareItems = (a: Product, b: Product) => {
       if (sortBy === 'name_asc') return a.name.localeCompare(b.name, 'pt-BR');
       if (sortBy === 'price_asc') {
         const pa = a.estimatedPrice ?? Number.MAX_SAFE_INTEGER;
@@ -138,7 +133,36 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         return a.name.localeCompare(b.name, 'pt-BR');
       }
       return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
-    });
+    };
+
+    if (availabilityFilter === 'all' && !isViewingReceivedCategory) {
+      const openItems: Product[] = [];
+      const receivedItems: Product[] = [];
+      for (const item of list) {
+        if (getEffectiveProductStatus(item, nowMs) === 'received') {
+          receivedItems.push(item);
+        } else {
+          openItems.push(item);
+        }
+      }
+      openItems.sort(compareItems);
+      receivedItems.sort(compareItems);
+
+      const interleaved: Product[] = [];
+      let oIdx = 0;
+      let rIdx = 0;
+      while (oIdx < openItems.length || rIdx < receivedItems.length) {
+        for (let k = 0; k < 2 && oIdx < openItems.length; k += 1) {
+          interleaved.push(openItems[oIdx++]);
+        }
+        for (let k = 0; k < 2 && rIdx < receivedItems.length; k += 1) {
+          interleaved.push(receivedItems[rIdx++]);
+        }
+      }
+      return interleaved;
+    }
+
+    return [...list].sort(compareItems);
   }, [
     products,
     selectedCategory,
@@ -175,7 +199,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           <p className="text-sm font-medium text-[#171923]/65 tabular-nums whitespace-nowrap">
             Exibindo <strong className="text-[#171923]">{filteredProducts.length}</strong> de{' '}
             <strong className="text-[#171923]">
-              {isViewingReceivedCategory ? receivedCount : activeCatalogCount}
+              {isViewingReceivedCategory ? receivedCount : products.length}
             </strong>{' '}
             {isViewingReceivedCategory ? 'itens já ganhos' : 'itens'}
           </p>
@@ -236,7 +260,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 aria-label="Filtrar por disponibilidade"
                 className="w-full py-2.5 px-3 rounded-xl bg-[#FAF3E6] border border-[#171923]/12 text-sm font-medium text-[#171923] focus:bg-[#FFFDF8] focus:border-[#276C79] cursor-pointer"
               >
-                <option value="all">Disponíveis e reservados</option>
+                <option value="all">Todos os status</option>
                 <option value="available">Disponíveis</option>
                 <option value="reserved">Reservados</option>
                 <option value="received">Já ganhei! ({receivedCount})</option>
