@@ -165,6 +165,12 @@ function CasaDoLeviApp() {
             ...live,
             status: 'received',
             receivedAt: live.receivedAt ?? official.receivedAt,
+            publicGiverName: live.publicGiverName ?? official.publicGiverName ?? null,
+          });
+        } else if (!live.publicGiverName && official.publicGiverName) {
+          merged.push({
+            ...live,
+            publicGiverName: official.publicGiverName,
           });
         } else {
           merged.push(live);

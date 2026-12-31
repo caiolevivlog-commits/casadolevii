@@ -75,18 +75,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         aria-label={`Ver detalhes de ${product.name}`}
       >
         {product.imageUrl && !imgFailed ? (
-          <div className="w-full h-full bg-white p-2 sm:p-3 flex items-center justify-center">
+          product.imageUrl.startsWith('/assets/') ? (
             <img
               src={product.imageUrl}
               alt={product.name}
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className={`max-w-full max-h-full object-contain transition-transform duration-300 ${
-                isReceived ? 'grayscale-[30%] opacity-80' : 'group-hover:scale-[1.04]'
+              className={`w-full h-full object-cover object-center transition-transform duration-300 ${
+                isReceived ? 'opacity-90' : 'group-hover:scale-[1.04]'
               }`}
             />
-          </div>
+          ) : (
+            <div className="w-full h-full bg-white p-2 sm:p-3 flex items-center justify-center">
+              <img
+                src={product.imageUrl}
+                alt={product.name}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className={`max-w-full max-h-full object-contain transition-transform duration-300 ${
+                  isReceived ? 'grayscale-[30%] opacity-80' : 'group-hover:scale-[1.04]'
+                }`}
+              />
+            </div>
+          )
         ) : (
           <CategoryIllustration
             categoryId={product.categoryId}
@@ -158,10 +171,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-[#171923]/8 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-3">
           <div>
             <p className="text-[10px] sm:text-[11px] text-[#171923]/55 font-medium">
-              Preço estimado
+              {product.estimatedPrice === null ? 'Contribuição' : 'Preço estimado'}
             </p>
             <p className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#171923]">
-              {formatCurrencyBRL(product.estimatedPrice)}
+              {product.estimatedPrice === null ? 'Valor livre' : formatCurrencyBRL(product.estimatedPrice)}
             </p>
           </div>
 

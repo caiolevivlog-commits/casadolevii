@@ -646,6 +646,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="bg-[#FFFDF8] border border-[#171923]/12 rounded-2xl divide-y divide-[#171923]/10 overflow-hidden">
                 {filteredProducts.map((product, index) => {
                   const eff = getEffectiveProductStatus(product, nowMs);
+                  const activeRes =
+                    eff === 'reserved' && product.activeReservationId
+                      ? reservations.find((r) => r.id === product.activeReservationId)
+                      : undefined;
                   return (
                     <div
                       key={product.id}
@@ -681,6 +685,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     ? 'Já Ganhei'
                                     : 'Arquivado'}
                             </span>
+                            {activeRes && (
+                              <>
+                                <span>·</span>
+                                <span className="text-[#F46B35] font-bold">
+                                  Por {activeRes.reserverName}
+                                </span>
+                              </>
+                            )}
                             {product.isDemo && (
                               <>
                                 <span>·</span>
@@ -722,7 +734,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {eff !== 'received' ? (
                           <button
                             type="button"
-                            onClick={() => setReceivingContext({ product })}
+                            onClick={() =>
+                              setReceivingContext({
+                                product,
+                                defaultGiverName: activeRes?.reserverName,
+                                reservationId: activeRes?.id ?? null,
+                              })
+                            }
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#276C79] text-[#FFFDF8] text-xs font-bold hover:bg-[#1e5560] cursor-pointer"
                           >
                             <PartyPopper className="w-3.5 h-3.5" />

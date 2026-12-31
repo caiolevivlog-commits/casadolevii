@@ -547,7 +547,7 @@ export async function importOfficialCatalogAdmin(params: {
         activeReservationId: null,
         reservedUntil: null,
         receivedAt: initialStatus === 'received' ? serverTimestamp() : null,
-        publicGiverName: null,
+        publicGiverName: item.publicGiverName ?? null,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -558,6 +558,7 @@ export async function importOfficialCatalogAdmin(params: {
         activeReservationId: null,
         reservedUntil: null,
         receivedAt: serverTimestamp(),
+        publicGiverName: existing.publicGiverName ?? item.publicGiverName ?? null,
         updatedAt: serverTimestamp(),
       });
       updatedReceived += 1;

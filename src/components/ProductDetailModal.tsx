@@ -127,7 +127,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   alt={product.name}
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="max-w-full max-h-full object-contain p-3"
+                  className={
+                    product.imageUrl.startsWith('/assets/')
+                      ? 'w-full h-full object-cover object-center'
+                      : 'max-w-full max-h-full object-contain p-3'
+                  }
                 />
               ) : (
                 <CategoryIllustration
@@ -149,7 +153,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </h2>
                 <div className="mt-2 flex items-center gap-3 flex-wrap">
                   <span className="font-mono tabular-nums text-xl font-bold text-[#171923]">
-                    {formatCurrencyBRL(product.estimatedPrice)}
+                    {product.estimatedPrice === null ? 'Valor livre' : formatCurrencyBRL(product.estimatedPrice)}
                   </span>
                   <span aria-hidden="true" className="text-[#171923]/25">
                     ·

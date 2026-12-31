@@ -146,7 +146,15 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         }
       }
       openItems.sort(compareItems);
-      receivedItems.sort(compareItems);
+      receivedItems.sort((a, b) => {
+        if (sortBy === 'price_asc') {
+          const pa = a.estimatedPrice ?? 0;
+          const pb = b.estimatedPrice ?? 0;
+          if (pa !== pb) return pa - pb;
+          return a.name.localeCompare(b.name, 'pt-BR');
+        }
+        return compareItems(a, b);
+      });
 
       const interleaved: Product[] = [];
       let oIdx = 0;

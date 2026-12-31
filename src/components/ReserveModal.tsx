@@ -63,7 +63,7 @@ export const ReserveModal: React.FC<ReserveModalProps> = ({
 
     const trimmedName = name.trim();
     if (trimmedName.length < 2) {
-      setErrorMsg('Por favor, informe seu nome completo (mínimo 2 caracteres).');
+      setErrorMsg('Por favor, informe seu primeiro nome (mínimo 2 caracteres).');
       return;
     }
 
@@ -204,7 +204,7 @@ export const ReserveModal: React.FC<ReserveModalProps> = ({
 
               <div>
                 <label htmlFor="res-name" className="block text-xs font-bold text-[#171923] mb-1.5">
-                  Seu nome completo *
+                  Seu primeiro nome *
                 </label>
                 <input
                   id="res-name"
@@ -213,7 +213,7 @@ export const ReserveModal: React.FC<ReserveModalProps> = ({
                   maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Mariana Silva"
+                  placeholder="Ex.: Mariana"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF8] border border-[#171923]/20 text-sm text-[#171923] focus:border-[#276C79]"
                 />
               </div>
@@ -237,7 +237,7 @@ export const ReserveModal: React.FC<ReserveModalProps> = ({
                 />
                 <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#171923]/65">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#276C79] shrink-0" />
-                  Seu telefone nunca aparece publicamente — apenas o Caio vê no painel privado.
+                  Seu nome e WhatsApp não aparecem publicamente — somente o administrador verá ao fazer login no painel.
                 </p>
               </div>
 

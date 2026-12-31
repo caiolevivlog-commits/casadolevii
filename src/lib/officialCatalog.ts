@@ -11,10 +11,11 @@ export interface OfficialCatalogSeedItem {
   description: string;
   imageUrl: string;
   categoryId: string;
-  estimatedPrice: number;
+  estimatedPrice: number | null;
   mercadoLivreUrl: string;
   displayOrder: number;
   status?: ProductStatus;
+  publicGiverName?: string | null;
 }
 
 /**
@@ -741,6 +742,22 @@ export const OFFICIAL_CATALOG_SEED: OfficialCatalogSeedItem[] = [
     mercadoLivreUrl: 'https://meli.la/1T7mXAH',
     displayOrder: 54,
   },
+  {
+    id: 'ml-voucher-pix-patricia',
+    name: 'Voucher Pix',
+    brand: 'Presente via Pix',
+    model: 'Contribuição para a Casa do Levi',
+    color: 'Livre',
+    specs: 'Presente especial enviado via Pix para ajudar a montar a Casa do Levi.',
+    description: 'Voucher Pix enviado com carinho para ajudar na missão da Casa do Levi.',
+    imageUrl: '/assets/voucher-pix.jpg',
+    categoryId: 'outros',
+    estimatedPrice: null,
+    mercadoLivreUrl: '',
+    displayOrder: 72,
+    status: 'received',
+    publicGiverName: 'Patrícia',
+  },
 ];
 
 export function buildOfficialCatalogProducts(): Product[] {
@@ -754,7 +771,7 @@ export function buildOfficialCatalogProducts(): Product[] {
       activeReservationId: null,
       reservedUntil: null,
       receivedAt: itemStatus === 'received' ? now : null,
-      publicGiverName: null,
+      publicGiverName: item.publicGiverName ?? null,
       createdAt: now,
       updatedAt: now,
     };
