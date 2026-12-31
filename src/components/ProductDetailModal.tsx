@@ -10,10 +10,12 @@ import {
   RotateCcw,
   ShoppingBag,
   Store,
+  Ticket,
   X,
+  Zap,
 } from 'lucide-react';
 import { buildPixWhatsAppUrl, formatCurrencyBRL } from '../lib/constants';
-import type { LocalReservationReceipt, Product, SiteSettings } from '../lib/types';
+import type { LocalReservationReceipt, MeliLiveOffer, Product, SiteSettings } from '../lib/types';
 import {
   formatRemainingTime,
   getEffectiveProductStatus,
@@ -24,6 +26,7 @@ import { CategoryIllustration } from './LeviLogo';
 
 interface ProductDetailModalProps {
   product: Product | null;
+  liveOffer?: MeliLiveOffer;
   categoryName: string;
   settings: SiteSettings;
   nowMs: number;
@@ -36,6 +39,7 @@ interface ProductDetailModalProps {
 
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
+  liveOffer,
   categoryName,
   settings,
   nowMs,
@@ -155,6 +159,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <span className="font-mono tabular-nums text-xl font-bold text-[#171923]">
                     {product.estimatedPrice === null ? 'Valor livre' : formatCurrencyBRL(product.estimatedPrice)}
                   </span>
+                  {isAvailable &&
+                    liveOffer?.previousPrice &&
+                    product.estimatedPrice !== null &&
+                    liveOffer.previousPrice > product.estimatedPrice && (
+                      <span className="font-mono tabular-nums text-sm text-[#171923]/45 line-through">
+                        {formatCurrencyBRL(liveOffer.previousPrice)}
+                      </span>
+                    )}
                   <span aria-hidden="true" className="text-[#171923]/25">
                     ·
                   </span>
@@ -277,6 +289,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
+                {(liveOffer?.isLightningDeal || liveOffer?.hasCoupon) && hasValidMlLink && (
+                  <div className="rounded-xl bg-[#171923] text-[#FFFDF8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFBF27]">
+                        {liveOffer.isLightningDeal ? (
+                          <Zap className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <Ticket className="w-4 h-4 shrink-0" />
+                        )}
+                        {liveOffer.isLightningDeal && liveOffer.hasCoupon
+                          ? `OFERTA RELÂMPAGO · ${liveOffer.couponLabel || 'Cupom disponível'}`
+                          : liveOffer.isLightningDeal
+                            ? 'OFERTA RELÂMPAGO ATIVA NO MERCADO LIVRE'
+                            : `CUPOM DE DESCONTO · ${liveOffer.couponLabel || 'Disponível no anúncio'}`}
+                      </p>
+                      <p className="text-xs text-[#F5E9D5]/80">
+                        Clique para abrir o anúncio no Mercado Livre e resgatar o cupom ou garantir o preço promocional.
+                      </p>
+                    </div>
+                    <a
+                      href={product.mercadoLivreUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FFBF27] text-[#171923] text-xs font-bold hover:bg-[#f0b018] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {liveOffer.hasCoupon ? 'Resgatar cupom no ML' : 'Ver oferta relâmpago'}
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                )}
+
                 <h3 className="font-display text-lg font-bold text-[#171923]">
                   Como você quer presentear o Caio com este item?
                 </h3>

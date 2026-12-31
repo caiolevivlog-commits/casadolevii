@@ -3,7 +3,12 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchBatchMeliPrices, fetchSafeMeliPreview } from './src/lib/meliPriceCore.ts';
+import {
+  fetchBatchMeliPrices,
+  fetchSafeMeliPreview,
+  getBrasiliaDateKey,
+} from './src/lib/meliPriceCore.ts';
+import { OFFICIAL_CATALOG_SEED } from './src/lib/officialCatalog.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -427,10 +432,41 @@ async function startServer() {
     res.status(result.ok ? 200 : 400).json(result);
   });
 
+  const officialMeliTargets = OFFICIAL_CATALOG_SEED.filter(
+    (item) => typeof item.mercadoLivreUrl === 'string' && item.mercadoLivreUrl.startsWith('https://')
+  ).map((item) => ({ id: item.id, url: item.mercadoLivreUrl }));
+
+  let lastDailyRunKey = '';
+  const runDailyMeliAutomation = async () => {
+    const todayKey = getBrasiliaDateKey();
+    if (lastDailyRunKey === todayKey) return;
+    lastDailyRunKey = todayKey;
+    try {
+      const result = await fetchBatchMeliPrices(officialMeliTargets, false);
+      const count = Object.keys(result.prices).length;
+      const promoCount = Object.values(result.offers).filter(
+        (o) => o.hasCoupon || o.isLightningDeal
+      ).length;
+      console.log(
+        `[Daily ML Sync ${todayKey}] Updated ${count} prices (${promoCount} with coupon/lightning deal)`
+      );
+    } catch (err) {
+      lastDailyRunKey = '';
+      console.warn('[Daily ML Sync] Skipped due to temporary error:', err);
+    }
+  };
+
+  app.get('/api/meli-prices', async (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const result = await fetchBatchMeliPrices(officialMeliTargets, false);
+    lastDailyRunKey = result.syncDate;
+    res.json(result);
+  });
+
   app.post('/api/meli-prices', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     const body = req.body as { items?: unknown } | undefined;
-    const result = await fetchBatchMeliPrices(body?.items);
+    const result = await fetchBatchMeliPrices(body?.items, false);
     res.json(result);
   });
 
@@ -456,6 +492,13 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Casa do Levi server running on http://0.0.0.0:${PORT}`);
+    // Run automatic 1x/day Mercado Livre sync shortly after boot and once each new Brasília day
+    setTimeout(() => {
+      void runDailyMeliAutomation();
+    }, 6_000);
+    setInterval(() => {
+      void runDailyMeliAutomation();
+    }, 60 * 60 * 1000);
   });
 }
 

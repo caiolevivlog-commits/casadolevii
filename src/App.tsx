@@ -28,6 +28,7 @@ import {
 import type {
   Category,
   LocalReservationReceipt,
+  MeliLiveOffer,
   MissionStats,
   Product,
   SiteSettings,
@@ -59,25 +60,53 @@ function CasaDoLeviApp() {
   const [reservingProduct, setReservingProduct] = useState<Product | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [livePrices, setLivePrices] = useState<Record<string, number>>(() => {
+  const DAILY_SYNC_STORAGE_KEY = 'casadolevi_daily_meli_offers_v1';
+
+  const getTodayKey = () => {
     try {
-      const raw = window.sessionStorage.getItem('casadolevi_live_meli_prices_v1');
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as { savedAt?: number; prices?: Record<string, number> };
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  };
+
+  const readCachedDailySnapshot = () => {
+    try {
+      const raw = window.localStorage.getItem(DAILY_SYNC_STORAGE_KEY);
+      if (!raw) return { prices: {} as Record<string, number>, offers: {} as Record<string, MeliLiveOffer>, syncDate: '' };
+      const parsed = JSON.parse(raw) as {
+        syncDate?: string;
+        savedAt?: number;
+        prices?: Record<string, number>;
+        offers?: Record<string, MeliLiveOffer>;
+      };
       if (
         typeof parsed.savedAt === 'number' &&
-        Date.now() - parsed.savedAt < 10 * 60 * 1000 &&
+        Date.now() - parsed.savedAt < 24 * 60 * 60 * 1000 &&
         parsed.prices &&
         typeof parsed.prices === 'object'
       ) {
-        return parsed.prices;
+        return {
+          prices: parsed.prices,
+          offers: parsed.offers && typeof parsed.offers === 'object' ? parsed.offers : {},
+          syncDate: typeof parsed.syncDate === 'string' ? parsed.syncDate : '',
+        };
       }
     } catch {
       // Ignore storage read errors
     }
-    return {};
-  });
-  const lastPriceSyncRef = useRef<number>(0);
+    return { prices: {} as Record<string, number>, offers: {} as Record<string, MeliLiveOffer>, syncDate: '' };
+  };
+
+  const initialDailySnapshot = useMemo(() => readCachedDailySnapshot(), []);
+  const [livePrices, setLivePrices] = useState<Record<string, number>>(initialDailySnapshot.prices);
+  const [liveOffers, setLiveOffers] = useState<Record<string, MeliLiveOffer>>(initialDailySnapshot.offers);
+  const lastSyncedDayRef = useRef<string>(initialDailySnapshot.syncDate);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -160,20 +189,19 @@ function CasaDoLeviApp() {
     for (const official of officialItems) {
       const live = firestoreById.get(official.id);
       if (live) {
+        const mergedItem: Product = {
+          ...live,
+          estimatedPrice: official.estimatedPrice,
+          publicGiverName: live.publicGiverName ?? official.publicGiverName ?? null,
+        };
         if (official.status === 'received' && live.status === 'available') {
           merged.push({
-            ...live,
+            ...mergedItem,
             status: 'received',
             receivedAt: live.receivedAt ?? official.receivedAt,
-            publicGiverName: live.publicGiverName ?? official.publicGiverName ?? null,
-          });
-        } else if (!live.publicGiverName && official.publicGiverName) {
-          merged.push({
-            ...live,
-            publicGiverName: official.publicGiverName,
           });
         } else {
-          merged.push(live);
+          merged.push(mergedItem);
         }
       } else {
         merged.push(official);
@@ -204,12 +232,16 @@ function CasaDoLeviApp() {
     [meliPriceTargets]
   );
 
-  // Automatically fetch live prices from Mercado Livre on load, every 15 min, and when returning to the tab
+  // Automatically sync Mercado Livre prices, coupons & lightning deals 1x/day
   useEffect(() => {
     if (route !== 'home' || meliPriceTargets.length === 0) return;
 
     let active = true;
-    const syncLivePrices = async () => {
+    const syncDailyOffers = async (forceIfMissingToday = false) => {
+      const todayKey = getTodayKey();
+      if (!forceIfMissingToday && lastSyncedDayRef.current === todayKey) {
+        return;
+      }
       try {
         const res = await fetch('/api/meli-prices', {
           method: 'POST',
@@ -217,51 +249,69 @@ function CasaDoLeviApp() {
           body: JSON.stringify({ items: meliPriceTargets }),
         });
         if (!res.ok) return;
-        const data = (await res.json()) as { prices?: Record<string, number> };
+        const data = (await res.json()) as {
+          prices?: Record<string, number>;
+          offers?: Record<string, MeliLiveOffer>;
+          syncDate?: string;
+        };
         if (!active || !data.prices || typeof data.prices !== 'object') return;
 
-        lastPriceSyncRef.current = Date.now();
-        setLivePrices((prev) => {
-          const next: Record<string, number> = { ...prev };
-          let changed = false;
-          for (const [id, price] of Object.entries(data.prices || {})) {
-            if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
-              if (next[id] !== price) {
-                next[id] = price;
-                changed = true;
-              }
+        const resolvedSyncDate =
+          typeof data.syncDate === 'string' && data.syncDate ? data.syncDate : todayKey;
+        lastSyncedDayRef.current = resolvedSyncDate;
+
+        const cleanPrices: Record<string, number> = {};
+        for (const [id, price] of Object.entries(data.prices)) {
+          if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+            cleanPrices[id] = price;
+          }
+        }
+
+        const cleanOffers: Record<string, MeliLiveOffer> = {};
+        if (data.offers && typeof data.offers === 'object') {
+          for (const [id, offer] of Object.entries(data.offers)) {
+            if (offer && typeof offer.price === 'number' && Number.isFinite(offer.price) && offer.price > 0) {
+              cleanOffers[id] = offer;
             }
           }
-          if (changed) {
-            try {
-              window.sessionStorage.setItem(
-                'casadolevi_live_meli_prices_v1',
-                JSON.stringify({ savedAt: Date.now(), prices: next })
-              );
-            } catch {
-              // Ignore storage errors
-            }
-            return next;
-          }
-          return prev;
-        });
+        }
+
+        setLivePrices((prev) => ({ ...prev, ...cleanPrices }));
+        setLiveOffers((prev) => ({ ...prev, ...cleanOffers }));
+
+        try {
+          window.localStorage.setItem(
+            DAILY_SYNC_STORAGE_KEY,
+            JSON.stringify({
+              syncDate: resolvedSyncDate,
+              savedAt: Date.now(),
+              prices: cleanPrices,
+              offers: cleanOffers,
+            })
+          );
+        } catch {
+          // Ignore storage errors
+        }
       } catch {
         // Keep stored estimated prices seamlessly if live fetch fails
       }
     };
 
-    void syncLivePrices();
+    // Fetch if today's daily snapshot is not yet cached (or if offers map is empty)
+    const needsInitialDailyFetch =
+      lastSyncedDayRef.current !== getTodayKey() || Object.keys(liveOffers).length === 0;
+    if (needsInitialDailyFetch) {
+      void syncDailyOffers(true);
+    }
 
+    // Check once per hour if the Brasília day rolled over (runs actual sync 1x/day)
     const intervalId = window.setInterval(() => {
-      void syncLivePrices();
-    }, 15 * 60 * 1000);
+      void syncDailyOffers(false);
+    }, 60 * 60 * 1000);
 
     const handleVisibility = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        Date.now() - lastPriceSyncRef.current >= 10 * 60 * 1000
-      ) {
-        void syncLivePrices();
+      if (document.visibilityState === 'visible' && lastSyncedDayRef.current !== getTodayKey()) {
+        void syncDailyOffers(false);
       }
     };
 
@@ -364,6 +414,7 @@ function CasaDoLeviApp() {
         <ProductCatalog
           products={displayProducts}
           categories={displayCategories}
+          liveOffers={liveOffers}
           loading={loadingCatalog}
           isShowingDemo={false}
           nowMs={nowMs}
@@ -384,6 +435,7 @@ function CasaDoLeviApp() {
       {/* Product Detail Modal */}
       <ProductDetailModal
         product={selectedDetailProduct}
+        liveOffer={selectedDetailProduct ? liveOffers[selectedDetailProduct.id] : undefined}
         categoryName={
           selectedDetailProduct
             ? categoryNameById.get(selectedDetailProduct.categoryId) || 'Casa do Levi'

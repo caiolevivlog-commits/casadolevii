@@ -555,10 +555,17 @@ export async function importOfficialCatalogAdmin(params: {
     } else if (item.status === 'received' && existing.status === 'available') {
       batch.update(doc(db, 'products', item.id), {
         status: 'received',
+        estimatedPrice: item.estimatedPrice,
         activeReservationId: null,
         reservedUntil: null,
         receivedAt: serverTimestamp(),
         publicGiverName: existing.publicGiverName ?? item.publicGiverName ?? null,
+        updatedAt: serverTimestamp(),
+      });
+      updatedReceived += 1;
+    } else if (existing.estimatedPrice !== item.estimatedPrice) {
+      batch.update(doc(db, 'products', item.id), {
+        estimatedPrice: item.estimatedPrice,
         updatedAt: serverTimestamp(),
       });
       updatedReceived += 1;

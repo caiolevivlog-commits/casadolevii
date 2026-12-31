@@ -1,0 +1,14 @@
+{
+  "crons": [
+    {
+      "path": "/api/meli-prices",
+      "schedule": "0 11 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

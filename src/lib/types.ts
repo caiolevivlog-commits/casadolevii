@@ -137,3 +137,14 @@ export interface LocalReservationReceipt {
   expiresAtMs: number;
   createdAtMs: number;
 }
+
+export interface MeliLiveOffer {
+  price: number;
+  previousPrice?: number | null;
+  discountLabel?: string | null;
+  hasCoupon: boolean;
+  couponLabel?: string | null;
+  isLightningDeal: boolean;
+  dealLabel?: string | null;
+}
+

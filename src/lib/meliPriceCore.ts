@@ -1,6 +1,7 @@
 /**
- * Hardened Mercado Livre live price fetcher with strict host allowlisting,
- * manual redirect validation, bounded concurrency, and in-memory TTL caching.
+ * Hardened Mercado Livre daily price, coupon & lightning-deal fetcher with strict
+ * host allowlisting, manual redirect validation, bounded concurrency, and 1x/day
+ * Brasília-day TTL caching.
  * Uses only standard Web APIs (fetch, URL, AbortController) so it works identically
  * in Express (server.ts) and Vercel serverless functions (api/meli-prices.ts).
  */
@@ -18,34 +19,61 @@ export interface MeliPriceRequestItem {
   url: string;
 }
 
+export interface MeliOfferData {
+  price: number;
+  previousPrice: number | null;
+  discountLabel: string | null;
+  hasCoupon: boolean;
+  couponLabel: string | null;
+  isLightningDeal: boolean;
+  dealLabel: string | null;
+}
+
 export interface MeliPreviewResult {
   ok: boolean;
   title?: string;
   price?: number | null;
+  offer?: MeliOfferData | null;
   imageUrl?: string;
   error?: string;
 }
 
 export interface MeliBatchPricesResult {
   prices: Record<string, number>;
+  offers: Record<string, MeliOfferData>;
+  syncDate: string;
   updatedAt: string;
 }
 
-interface PriceCacheEntry {
-  price: number | null;
+interface OfferCacheEntry {
+  offer: MeliOfferData | null;
   fetchedAt: number;
+  syncDate: string;
 }
 
-const PRICE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
-const FAILED_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes backoff on temporary upstream failure
+const DAILY_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1x per day (24 hours)
+const FAILED_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes backoff on temporary failure
 const MAX_CACHE_ENTRIES = 250;
 const MAX_ITEMS_PER_BATCH = 80;
 const FETCH_CONCURRENCY = 6;
 const FETCH_TIMEOUT_MS = 7000;
 const MAX_REDIRECT_HOPS = 4;
 
-const priceCache = new Map<string, PriceCacheEntry>();
-const inFlightRequests = new Map<string, Promise<number | null>>();
+const offerCache = new Map<string, OfferCacheEntry>();
+const inFlightRequests = new Map<string, Promise<MeliOfferData | null>>();
+
+export function getBrasiliaDateKey(date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
 
 export function isSafeHttpsUrl(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 2000) return false;
@@ -81,6 +109,10 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
+}
+
+function stripTags(str: string): string {
+  return decodeHtmlEntities(str.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
 }
 
 function parseBrazilianPrice(rawNumber: string): number | null {
@@ -155,6 +187,125 @@ function extractPriceFromHtml(html: string, ogTitle: string): number | null {
   return null;
 }
 
+/**
+ * Slices strictly the featured listing block (poly-card--xlarge on meli.la social links,
+ * or the primary PDP price/header area on direct product pages) so recommendation carousels
+ * and page footers never cause false coupon or lightning-deal positives.
+ */
+function extractFeaturedCardSnippet(html: string): string {
+  const featuredIdx = html.indexOf('poly-card--xlarge');
+  if (featuredIdx >= 0) {
+    const afterStart = featuredIdx + 40;
+    const nextCard = html.indexOf('poly-card ', afterStart);
+    const sectionEnd = html.indexOf('</section>', afterStart);
+    const candidates = [nextCard, sectionEnd].filter((i) => i > featuredIdx);
+    const endIdx = candidates.length > 0 ? Math.min(...candidates) : featuredIdx + 5500;
+    return html.slice(featuredIdx, Math.min(endIdx, featuredIdx + 6500));
+  }
+
+  // Direct PDP page fallback (ui-pdp-container__col / ui-pdp-price)
+  const pdpIdx = html.indexOf('ui-pdp-header');
+  if (pdpIdx >= 0) {
+    return html.slice(pdpIdx, pdpIdx + 12000);
+  }
+
+  return '';
+}
+
+function extractOfferMetadata(html: string, currentPrice: number): MeliOfferData {
+  const card = extractFeaturedCardSnippet(html);
+  if (!card) {
+    return {
+      price: currentPrice,
+      previousPrice: null,
+      discountLabel: null,
+      hasCoupon: false,
+      couponLabel: null,
+      isLightningDeal: false,
+      dealLabel: null,
+    };
+  }
+
+  // Previous price (strikethrough)
+  let previousPrice: number | null = null;
+  const prevBlock =
+    card.match(/poly-price__previous[\s\S]{0,650}?<\/s>/i)?.[0] ||
+    card.match(/andes-money-amount--previous[\s\S]{0,650}?<\/s>/i)?.[0] ||
+    '';
+  if (prevBlock) {
+    const frac = prevBlock.match(/andes-money-amount__fraction[^>]*>([\d.]+)</i)?.[1];
+    const cents = prevBlock.match(/andes-money-amount__cents[^>]*>(\d{1,2})</i)?.[1];
+    if (frac) {
+      const parsedPrev = parseBrazilianPrice(cents ? `${frac},${cents}` : frac);
+      if (parsedPrev !== null && parsedPrev > currentPrice) {
+        previousPrice = parsedPrev;
+      }
+    }
+  }
+
+  // Discount label (e.g. "48% OFF com Cupom", "38% OFF", "34% OFF no Pix")
+  const rawDiscount = card.match(/andes-money-amount__discount[^>]*>([^<]+)</i)?.[1];
+  const discountLabel = rawDiscount ? decodeHtmlEntities(rawDiscount).trim().slice(0, 60) : null;
+
+  // Highlight badge (e.g. "OFERTA RELÂMPAGO", "OFERTA DO DIA", "MAIS VENDIDO")
+  const rawHighlight =
+    card.match(/poly-component__highlight[^>]*>([^<]+)</i)?.[1] ||
+    card.match(/ui-pdp-promotions-pill-label[^>]*>([^<]+)</i)?.[1] ||
+    '';
+  const highlightText = rawHighlight ? decodeHtmlEntities(rawHighlight).trim().slice(0, 60) : '';
+
+  // Lightning deal detection (strictly on the featured product card)
+  const isLightningDeal =
+    /oferta\s+rel[aâ]mpago|rel[aâ]mpago/i.test(highlightText) ||
+    /oferta\s+rel[aâ]mpago/i.test(card);
+
+  const dealLabel = isLightningDeal
+    ? 'OFERTA RELÂMPAGO'
+    : /oferta\s+do\s+dia/i.test(highlightText)
+      ? 'OFERTA DO DIA'
+      : null;
+
+  // Coupon detection (strictly on the featured product card)
+  let couponLabel: string | null = null;
+  if (discountLabel && /cupom/i.test(discountLabel)) {
+    couponLabel = discountLabel;
+  }
+
+  if (!couponLabel) {
+    const couponBlock =
+      card.match(/poly-component__coupon[\s\S]{0,450}?<\/(?:div|span)>/i)?.[0] ||
+      card.match(/ui-vpp-coupons[\s\S]{0,450}?<\/(?:div|span)>/i)?.[0] ||
+      '';
+    if (couponBlock) {
+      const cleaned = stripTags(couponBlock).slice(0, 64);
+      if (cleaned && /cupom|off|r\$/i.test(cleaned)) {
+        couponLabel = cleaned;
+      }
+    }
+  }
+
+  if (!couponLabel) {
+    const inlineCoupon = card.match(
+      /(?:aplicar\s+cupom[^<]{0,40}|cupom\s+(?:de\s+)?(?:R\$\s*[\d.,]+|\d+%)[^<]{0,25}|\d+%\s*OFF\s*com\s*cupom)/i
+    )?.[0];
+    if (inlineCoupon) {
+      couponLabel = decodeHtmlEntities(inlineCoupon).trim().slice(0, 64);
+    }
+  }
+
+  const hasCoupon = Boolean(couponLabel);
+
+  return {
+    price: currentPrice,
+    previousPrice,
+    discountLabel,
+    hasCoupon,
+    couponLabel,
+    isLightningDeal,
+    dealLabel,
+  };
+}
+
 export async function fetchSafeMeliPreview(rawUrl: string): Promise<MeliPreviewResult> {
   let current = isAllowedMeliUrl(rawUrl);
   if (!current) {
@@ -218,31 +369,41 @@ export async function fetchSafeMeliPreview(rawUrl: string): Promise<MeliPreviewR
     }
 
     const price = extractPriceFromHtml(html, ogTitle);
+    const offer = price !== null ? extractOfferMetadata(html, price) : null;
     const priceSuffixMatch = ogTitle.match(/-\s*R\$\s*([\d.]+(?:,\d{1,2})?)\s*$/);
     const title = priceSuffixMatch ? ogTitle.slice(0, priceSuffixMatch.index).trim() : ogTitle;
 
     const safeImg = isSafeHttpsUrl(ogImg) && !ogImg.includes('{sanitized_title}') ? ogImg : '';
-    return { ok: true, title: title.slice(0, 140), price, imageUrl: safeImg };
+    return { ok: true, title: title.slice(0, 140), price, offer, imageUrl: safeImg };
   } catch {
     return { ok: false, error: 'Tempo esgotado ao consultar o anúncio do Mercado Livre.' };
   }
 }
 
-function setBoundedCache(urlKey: string, price: number | null): void {
-  if (priceCache.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = priceCache.keys().next().value;
-    if (oldestKey) priceCache.delete(oldestKey);
+function setBoundedCache(urlKey: string, offer: MeliOfferData | null, syncDate: string): void {
+  if (offerCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = offerCache.keys().next().value;
+    if (oldestKey) offerCache.delete(oldestKey);
   }
-  priceCache.set(urlKey, { price, fetchedAt: Date.now() });
+  offerCache.set(urlKey, { offer, fetchedAt: Date.now(), syncDate });
 }
 
-async function fetchCachedSinglePrice(canonicalUrl: string, forceRefresh = false): Promise<number | null> {
+async function fetchCachedSingleOffer(
+  canonicalUrl: string,
+  forceRefresh = false
+): Promise<MeliOfferData | null> {
   const now = Date.now();
-  const cached = priceCache.get(canonicalUrl);
+  const todayKey = getBrasiliaDateKey();
+  const cached = offerCache.get(canonicalUrl);
+
   if (cached && !forceRefresh) {
-    const ttl = cached.price !== null ? PRICE_CACHE_TTL_MS : FAILED_CACHE_TTL_MS;
-    if (now - cached.fetchedAt < ttl) {
-      return cached.price;
+    if (cached.offer !== null) {
+      // Reuse cached daily offer for the entire Brasília calendar day (1x/day sync)
+      if (cached.syncDate === todayKey && now - cached.fetchedAt < DAILY_CACHE_TTL_MS) {
+        return cached.offer;
+      }
+    } else if (now - cached.fetchedAt < FAILED_CACHE_TTL_MS) {
+      return null;
     }
   }
 
@@ -253,12 +414,12 @@ async function fetchCachedSinglePrice(canonicalUrl: string, forceRefresh = false
 
   const promise = (async () => {
     const preview = await fetchSafeMeliPreview(canonicalUrl);
-    const resolvedPrice =
-      preview.ok && typeof preview.price === 'number' && Number.isFinite(preview.price) && preview.price > 0
-        ? preview.price
+    const resolvedOffer =
+      preview.ok && preview.offer && Number.isFinite(preview.offer.price) && preview.offer.price > 0
+        ? preview.offer
         : null;
-    setBoundedCache(canonicalUrl, resolvedPrice);
-    return resolvedPrice;
+    setBoundedCache(canonicalUrl, resolvedOffer, todayKey);
+    return resolvedOffer;
   })().finally(() => {
     inFlightRequests.delete(canonicalUrl);
   });
@@ -294,9 +455,11 @@ export async function fetchBatchMeliPrices(
 ): Promise<MeliBatchPricesResult> {
   const items = sanitizeBatchItems(rawItems);
   const prices: Record<string, number> = {};
+  const offers: Record<string, MeliOfferData> = {};
+  const syncDate = getBrasiliaDateKey();
 
   if (items.length === 0) {
-    return { prices, updatedAt: new Date().toISOString() };
+    return { prices, offers, syncDate, updatedAt: new Date().toISOString() };
   }
 
   let cursor = 0;
@@ -308,9 +471,10 @@ export async function fetchBatchMeliPrices(
       cursor += 1;
       const item = items[idx];
       if (!item) break;
-      const livePrice = await fetchCachedSinglePrice(item.url, forceRefresh);
-      if (livePrice !== null) {
-        prices[item.id] = livePrice;
+      const liveOffer = await fetchCachedSingleOffer(item.url, forceRefresh);
+      if (liveOffer !== null) {
+        prices[item.id] = liveOffer.price;
+        offers[item.id] = liveOffer;
       }
     }
   });
@@ -319,6 +483,8 @@ export async function fetchBatchMeliPrices(
 
   return {
     prices,
+    offers,
+    syncDate,
     updatedAt: new Date().toISOString(),
   };
 }

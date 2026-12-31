@@ -7,9 +7,11 @@ import {
   Lock,
   PartyPopper,
   RotateCcw,
+  Ticket,
+  Zap,
 } from 'lucide-react';
 import { formatCurrencyBRL } from '../lib/constants';
-import type { LocalReservationReceipt, Product } from '../lib/types';
+import type { LocalReservationReceipt, MeliLiveOffer, Product } from '../lib/types';
 import {
   formatRemainingTime,
   getEffectiveProductStatus,
@@ -19,6 +21,7 @@ import { CategoryIllustration } from './LeviLogo';
 
 interface ProductCardProps {
   product: Product;
+  liveOffer?: MeliLiveOffer;
   categoryName: string;
   nowMs: number;
   localReceipt?: LocalReservationReceipt;
@@ -30,6 +33,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
+  liveOffer,
   categoryName,
   nowMs,
   localReceipt,
@@ -124,6 +128,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
         )}
+
+        {/* Measured scrim for active Lightning Deal on available items */}
+        {isAvailable && liveOffer?.isLightningDeal && (
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#171923]/90 via-[#171923]/60 to-transparent px-2.5 py-2 sm:px-4 sm:py-2.5 flex items-center gap-1.5 text-[#FFBF27]">
+            <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="font-display font-bold text-[11px] sm:text-xs tracking-wide">
+              OFERTA RELÂMPAGO
+            </span>
+          </div>
+        )}
       </button>
 
       {/* Card body: clean unboxed metadata (zero-pill discipline) */}
@@ -173,9 +187,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <p className="text-[10px] sm:text-[11px] text-[#171923]/55 font-medium">
               {product.estimatedPrice === null ? 'Contribuição' : 'Preço estimado'}
             </p>
-            <p className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#171923]">
-              {product.estimatedPrice === null ? 'Valor livre' : formatCurrencyBRL(product.estimatedPrice)}
-            </p>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <p className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#171923]">
+                {product.estimatedPrice === null
+                  ? 'Valor livre'
+                  : formatCurrencyBRL(product.estimatedPrice)}
+              </p>
+              {isAvailable &&
+                liveOffer?.previousPrice &&
+                product.estimatedPrice !== null &&
+                liveOffer.previousPrice > product.estimatedPrice && (
+                  <span className="font-mono tabular-nums text-[10px] sm:text-xs text-[#171923]/45 line-through">
+                    {formatCurrencyBRL(liveOffer.previousPrice)}
+                  </span>
+                )}
+            </div>
           </div>
 
           <div className="text-left sm:text-right">
@@ -206,6 +232,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
         </div>
+
+        {/* Active discount coupon callout with direct link to redeem on Mercado Livre */}
+        {isAvailable && liveOffer?.hasCoupon && hasValidMlLink && (
+          <a
+            href={product.mercadoLivreUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 sm:mt-2.5 flex items-center justify-between gap-1.5 rounded-lg sm:rounded-xl bg-[#276C79]/10 border border-[#276C79]/25 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-xs font-bold text-[#276C79] hover:bg-[#276C79]/18 transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <Ticket className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {liveOffer.couponLabel || 'Cupom disponível'} · Resgatar
+              </span>
+            </span>
+            <ExternalLink className="w-3 h-3 shrink-0" />
+          </a>
+        )}
 
         {/* Received message if received */}
         {isReceived && (
